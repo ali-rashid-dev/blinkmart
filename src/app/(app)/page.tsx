@@ -4,7 +4,7 @@ import { listCustomerCategories } from "@/repositories/category.repository";
 import { listCustomerProducts } from "@/repositories/product.repository";
 import { toCustomerProduct } from "@/components/products/data";
 import { getActiveAdBanners } from "@/repositories/ad-banner.repository";
-import { Footer } from "react-day-picker";
+import { Footer } from "@/components/layout/Footer";
 
 export const metadata: Metadata = {
   title: "kitcomart — Grocery Essentials",

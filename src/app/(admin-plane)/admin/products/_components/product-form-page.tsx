@@ -69,6 +69,8 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [pendingVariantUploads, setPendingVariantUploads] = useState(0);
+  const pendingVariantUploadsRef = useRef(0);
+  const pendingVariantUploadsByFieldRef = useRef(new Map<string, number>());
 
   const {
     register,
@@ -101,12 +103,26 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   const variantsEnabled = useWatch({ control, name: "variantsEnabled" });
   const variantsEnabledField = register("variantsEnabled");
 
-  function markVariantUploadStarted() {
-    setPendingVariantUploads((pending) => pending + 1);
+  function markVariantUploadSelected(fieldId: string, files: File[]) {
+    if (files.length === 0) return;
+    pendingVariantUploadsByFieldRef.current.set(
+      fieldId,
+      (pendingVariantUploadsByFieldRef.current.get(fieldId) ?? 0) + files.length
+    );
+    pendingVariantUploadsRef.current += files.length;
+    setPendingVariantUploads(pendingVariantUploadsRef.current);
   }
 
-  function markVariantUploadFinished() {
-    setPendingVariantUploads((pending) => Math.max(0, pending - 1));
+  function markVariantUploadFinished(fieldId: string) {
+    const pendingForField = pendingVariantUploadsByFieldRef.current.get(fieldId) ?? 0;
+    if (pendingForField === 0) return;
+    if (pendingForField === 1) {
+      pendingVariantUploadsByFieldRef.current.delete(fieldId);
+    } else {
+      pendingVariantUploadsByFieldRef.current.set(fieldId, pendingForField - 1);
+    }
+    pendingVariantUploadsRef.current -= 1;
+    setPendingVariantUploads(pendingVariantUploadsRef.current);
   }
 
   useEffect(() => {
@@ -396,9 +412,9 @@ export function ProductFormPage({ productId }: { productId?: string }) {
                       key={`variant-image-upload-${index}`}
                       endpoint="imageUploader"
                       disabled={isSubmitting}
-                      onUploadBegin={markVariantUploadStarted}
+                      onChange={(files) => markVariantUploadSelected(field.id, files)}
                       onClientUploadComplete={(result) => {
-                        markVariantUploadFinished();
+                        markVariantUploadFinished(field.id);
                         const currentIndex = fieldsRef.current.findIndex((currentField) => currentField.id === field.id);
                         const url = result?.[0]?.ufsUrl || result?.[0]?.url;
                         if (url && currentIndex !== -1) {
@@ -407,10 +423,10 @@ export function ProductFormPage({ productId }: { productId?: string }) {
                         }
                       }}
                       onUploadError={(error: Error) => {
-                        markVariantUploadFinished();
+                        markVariantUploadFinished(field.id);
                         toast.error(`Upload failed: ${error.message}`);
                       }}
-                      onUploadAborted={markVariantUploadFinished}
+                      onUploadAborted={() => markVariantUploadFinished(field.id)}
                     />
                   </div>
                   <label className="flex items-center gap-2 self-end pb-2 text-sm">
