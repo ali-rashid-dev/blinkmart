@@ -374,6 +374,20 @@ export function ProductFormPage({ productId }: { productId?: string }) {
                   <div className="space-y-2">
                     <Label htmlFor={`variant-image-${index}`}>Variant image URL</Label>
                     <Input id={`variant-image-${index}`} type="url" {...register(`variants.${index}.imageUrl`)} placeholder="Optional" />
+                    <UploadButton
+                      key={`variant-image-upload-${index}`}
+                      endpoint="imageUploader"
+                      onClientUploadComplete={(result) => {
+                        const url = result?.[0]?.ufsUrl || result?.[0]?.url;
+                        if (url) {
+                          setValue(`variants.${index}.imageUrl`, url, { shouldDirty: true, shouldValidate: true });
+                          toast.success(`Variant ${index + 1} image uploaded.`);
+                        }
+                      }}
+                      onUploadError={(error: Error) => {
+                        toast.error(`Upload failed: ${error.message}`);
+                      }}
+                    />
                   </div>
                   <label className="flex items-center gap-2 self-end pb-2 text-sm">
                     <input type="checkbox" {...register(`variants.${index}.isActive`)} className="size-4 accent-primary" />
