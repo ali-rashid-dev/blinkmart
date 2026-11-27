@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
@@ -68,6 +68,7 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   const [loadingProduct, setLoadingProduct] = useState(Boolean(productId));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+  const [pendingVariantUploads, setPendingVariantUploads] = useState(0);
 
   const {
     register,
@@ -92,9 +93,21 @@ export function ProductFormPage({ productId }: { productId?: string }) {
     },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "variants" });
+  const fieldsRef = useRef(fields);
+  useLayoutEffect(() => {
+    fieldsRef.current = fields;
+  }, [fields]);
   const nameField = register("name", { required: "Product name is required", minLength: 2 });
   const variantsEnabled = useWatch({ control, name: "variantsEnabled" });
   const variantsEnabledField = register("variantsEnabled");
+
+  function markVariantUploadStarted() {
+    setPendingVariantUploads((pending) => pending + 1);
+  }
+
+  function markVariantUploadFinished() {
+    setPendingVariantUploads((pending) => Math.max(0, pending - 1));
+  }
 
   useEffect(() => {
     let active = true;
@@ -133,6 +146,11 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   }, [productId, reset]);
 
   async function onSubmit(values: ProductFormValues) {
+    if (pendingVariantUploads > 0) {
+      toast.error("Wait for variant image uploads to finish before saving.");
+      return;
+    }
+
     const input = {
       name: values.name,
       slug: values.slug || undefined,
@@ -377,16 +395,22 @@ export function ProductFormPage({ productId }: { productId?: string }) {
                     <UploadButton
                       key={`variant-image-upload-${index}`}
                       endpoint="imageUploader"
+                      disabled={isSubmitting}
+                      onUploadBegin={markVariantUploadStarted}
                       onClientUploadComplete={(result) => {
+                        markVariantUploadFinished();
+                        const currentIndex = fieldsRef.current.findIndex((currentField) => currentField.id === field.id);
                         const url = result?.[0]?.ufsUrl || result?.[0]?.url;
-                        if (url) {
-                          setValue(`variants.${index}.imageUrl`, url, { shouldDirty: true, shouldValidate: true });
-                          toast.success(`Variant ${index + 1} image uploaded.`);
+                        if (url && currentIndex !== -1) {
+                          setValue(`variants.${currentIndex}.imageUrl`, url, { shouldDirty: true, shouldValidate: true });
+                          toast.success(`Variant ${currentIndex + 1} image uploaded.`);
                         }
                       }}
                       onUploadError={(error: Error) => {
+                        markVariantUploadFinished();
                         toast.error(`Upload failed: ${error.message}`);
                       }}
+                      onUploadAborted={markVariantUploadFinished}
                     />
                   </div>
                   <label className="flex items-center gap-2 self-end pb-2 text-sm">
@@ -439,7 +463,7 @@ export function ProductFormPage({ productId }: { productId?: string }) {
           <Button type="button" variant="outline" onClick={() => router.push("/admin/products")}>
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting || loadingOptions}>
+          <Button type="submit" disabled={isSubmitting || loadingOptions || pendingVariantUploads > 0}>
             {isSubmitting ? (productId ? "Saving..." : "Creating...") : (productId ? "Save changes" : "Create product")}
           </Button>
         </div>
